@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>實品去背試擺</title><link rel="stylesheet" href="style.css">
+<style>
+html,body{height:100%;overflow:hidden}
+body{display:flex;flex-direction:column;background:#1d1a17;color:#f4efe7}
+.top{display:flex;gap:8px;align-items:center;padding:8px 10px;background:#2a241d;flex-wrap:wrap}
+.top a.home{color:#d9cbb7;text-decoration:none;font-size:14px;margin-right:auto}
+.b2{min-height:42px;padding:0 14px;border-radius:12px;border:1px solid #4a4036;background:#3a3129;color:#f4efe7;font:inherit;font-size:15px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.b2.pri{background:var(--acc);border-color:var(--acc)}
+.b2.on{background:#f4efe7;color:#2a241d}
+.b2.sm{min-height:36px;padding:0 10px;font-size:14px}
+#stageWrap{flex:1;position:relative;min-height:0;touch-action:none}
+#stage{position:absolute;inset:0;width:100%;height:100%;display:block}
+.empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:20px;color:#d9cbb7}
+.empty h2{margin:0;font-size:22px;color:#fff}
+.steps{text-align:left;font-size:15px;line-height:1.7;max-width:420px}
+.panel{background:#2a241d;padding:6px 10px calc(8px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:6px;max-height:42vh;overflow:auto}
+.sls{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px}
+.sl{display:grid;grid-template-columns:34px 1fr 38px;align-items:center;gap:8px;font-size:14px;color:#d9cbb7}
+.sl input{width:100%;accent-color:#c8955f}
+.sl output{text-align:right;font-variant-numeric:tabular-nums}
+.hint{font-size:13px;color:#b8a990;text-align:center}
+/* cut editor */
+#cut{position:fixed;inset:0;background:#111;z-index:20;display:flex;flex-direction:column}
+#cutWrap{flex:1;position:relative;min-height:0;touch-action:none}
+#cutCv{position:absolute;inset:0;width:100%;height:100%}
+#busy{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:40;display:flex;align-items:center;justify-content:center;font-size:18px;color:#fff;text-align:center;padding:20px}
+dialog{border:none;border-radius:16px;padding:18px;max-width:340px;width:90%;background:#fffdf9;color:#2a241d}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+dialog input,dialog select{font:inherit;padding:10px;border:1px solid #e4d9c9;border-radius:10px;width:100%;margin:6px 0 12px}
+.pl{display:flex;flex-direction:column;gap:8px;max-height:50vh;overflow:auto}
+.pl button{display:flex;gap:10px;align-items:center;text-align:left;padding:8px;border:1px solid #e4d9c9;border-radius:12px;background:#fff;font:inherit;cursor:pointer}
+.pl img{width:56px;height:56px;object-fit:cover;border-radius:8px}
+</style></head>
+<body>
+<div class="top">
+  <a class="home" href="index.html">← 商品</a>
+  <button class="b2" id="bBg">📷 客人家照片</button>
+  <button class="b2" id="bAdd">＋ 家具</button>
+  <button class="b2" id="bRuler" title="畫一條已知長度的線">📏 比例尺</button>
+  <button class="b2" id="bCmp">👁 原圖</button>
+  <button class="b2 pri" id="bSave">存圖／傳 LINE</button>
+</div>
+<div id="stageWrap">
+  <canvas id="stage"></canvas>
+  <div class="empty" id="empty">
+    <h2>實品照片放進客人家</h2>
+    <div class="steps">
+      1. 按「📷 客人家照片」，拍或選客人家的照片。<br>
+      2. 按「＋ 家具」，在門市拍實品家具。<br>
+      3. 用手指框住家具，網頁自動去背。<br>
+      4. 拖到想放的位置，兩指縮放、旋轉。<br>
+      5. 按「存圖／傳 LINE」傳給客人。
+    </div>
+    <button class="b2 pri" id="bBg2">📷 先選客人家照片</button>
+  </div>
+</div>
+<div class="panel" id="panel" hidden>
+  <div class="row" style="gap:6px">
+    <button class="b2 sm" id="pFlip">↔ 翻轉</button>
+    <button class="b2 sm" id="pFront">移到最上層</button>
+    <button class="b2 sm" id="pRecut">✂ 重新去背</button>
+    <button class="b2 sm" id="pSize">📐 依尺寸縮放</button>
+    <button class="b2 sm" id="pDel" style="margin-left:auto">🗑 刪除</button>
+  </div>
+  <div class="sls"><label class="sl">大小<input type="range" id="sScale" min="5" max="300" value="100"><output id="oScale"></output></label>
+  <label class="sl">旋轉<input type="range" id="sRot" min="-30" max="30" step=".5" value="0"><output id="oRot"></output></label>
+  <label class="sl">亮度<input type="range" id="sBri" min="-60" max="60" value="0"><output id="oBri"></output></label>
+  <label class="sl">色溫<input type="range" id="sWarm" min="-50" max="50" value="0"><output id="oWarm"></output></label>
+  <label class="sl">飽和<input type="range" id="sSat" min="-60" max="60" value="0"><output id="oSat"></output></label>
+  <label class="sl">陰影<input type="range" id="sSh" min="0" max="100" value="55"><output id="oSh"></output></label></div>
+  <div class="hint">單指拖曳移動・兩指縮放旋轉・點空白處取消選取</div>
+</div>
+<div class="panel" id="panelHint"><div class="hint" id="hintTxt">先選客人家的照片</div></div>
+
+<!-- cutout editor -->
+<div id="cut" hidden>
+  <div class="top">
+    <b style="margin-right:auto">去背</b>
+    <button class="b2 sm on" data-m="box">▭ 框選</button>
+    <button class="b2 sm" data-m="fg">🟢 保留</button>
+    <button class="b2 sm" data-m="bg">🔴 擦掉</button>
+    <button class="b2 sm" id="cUndo">↶</button>
+  </div>
+  <div id="cutWrap"><canvas id="cutCv"></canvas></div>
+  <div class="panel">
+    <div class="hint" id="cHint">用手指從家具的左上角拉到右下角，框住整件家具</div>
+    <label class="sl">筆刷<input type="range" id="cBrush" min="4" max="60" value="18"><output id="oBrush"></output></label>
+    <div class="row" style="gap:8px">
+      <button class="b2" id="cCancel">取消</button>
+      <button class="b2" id="cView">對照原圖</button>
+      <button class="b2 pri" id="cOk" style="margin-left:auto" disabled>完成，放進照片</button>
+    </div>
+  </div>
+</div>
+<div id="busy" hidden><div id="busyTxt">處理中…</div></div>
+
+<dialog id="dRuler"><b>比例尺</b><p style="margin:6px 0">這條線在現實中多長？（例如門寬 80、磁磚 60、窗寬 120）</p>
+<input id="rLen" type="number" inputmode="decimal" placeholder="公分" value="80">
+<div class="row"><button class="btn" id="rCancel">取消</button><button class="btn pri" id="rOk">確定</button></div></dialog>
+
+<dialog id="dSize"><b>依實際尺寸縮放</b><p style="margin:6px 0;font-size:14px">需要先用「📏 比例尺」在客人照片上量一段已知長度，並且量的位置要跟家具放的位置差不多遠。</p>
+<label>家具寬度（公分）<input id="zW" type="number" inputmode="decimal"></label>
+<div class="row"><button class="btn" id="zCancel">取消</button><button class="btn pri" id="zOk">套用</button></div></dialog>
+
+<dialog id="dAdd"><b>加入家具</b>
+<div class="pl" style="margin:10px 0">
+  <button id="aCam"><span style="font-size:30px">📷</span><span><b>拍實品／選照片</b><br><span class="mute">在門市拍家具，或從相簿選</span></span></button>
+  <div id="aProd"></div>
+</div>
+<button class="btn" id="aCancel" style="width:100%">取消</button></dialog>
+
+<input type="file" id="fBg" accept="image/*" hidden>
+<input type="file" id="fFur" accept="image/*" hidden>
+<script src="products.js"></script>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const stage=$('stage'),sx=stage.getContext('2d');
+let bg=null;           // canvas of room photo
+let layers=[];         // {src:canvas(cut, original colors), img:canvas(adjusted), sh:canvas(shadow), x,y (bg px, bottom-center), s, r, flip, bri,warm,sat,shadow, wcm, prod}
+let sel=null, compare=false, ruler=null, rulerMode=false; // ruler {a:[x,y],b:[x,y],cm}
+let view={k:1,ox:0,oy:0};
+const MAXBG=2400, MAXCUT=1600;
+
+/* ---------- image loading ---------- */
+function loadFile(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{res(im);setTimeout(()=>URL.revokeObjectURL(u),1000)};im.onerror=rej;im.src=u;});}
+function loadUrl(u){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=rej;im.src=u;});}
+function toCanvas(im,max){const w=im.naturalWidth||im.width,h=im.naturalHeight||im.height,k=Math.min(1,max/Math.max(w,h));const c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);return c;}
+
+/* ---------- stage view ---------- */
+function fit(){const r=stage.getBoundingClientRect(),d=devicePixelRatio||1;stage.width=r.width*d;stage.height=r.height*d;
+  if(bg){const k=Math.min(stage.width/bg.width,stage.height/bg.height);view={k,ox:(stage.width-bg.width*k)/2,oy:(stage.height-bg.height*k)/2};}draw();}
+addEventListener('resize',fit);
+const toImg=(cx,cy)=>{const r=stage.getBoundingClientRect(),d=devicePixelRatio||1;return[((cx-r.left)*d-view.ox)/view.k,((cy-r.top)*d-view.oy)/view.k];};
+
+function drawLayer(ctx,L,withShadow){
+  const w=L.img.width*L.s,h=L.img.height*L.s;
+  ctx.save();ctx.translate(L.x,L.y);ctx.rotate(L.r*Math.PI/180);
+  if(withShadow&&L.shadow>0&&L.sh){ctx.globalAlpha=L.shadow/100;ctx.save();if(L.flip)ctx.scale(-1,1);
+    ctx.drawImage(L.sh,-w/2-w*L.sh.padX,-h*(1+L.sh.padY*2)+h*L.sh.padY+h*0.02,w*(1+L.sh.padX*2),h*(1+L.sh.padY*2));ctx.restore();ctx.globalAlpha=1;}
+  if(L.flip)ctx.scale(-1,1);
+  ctx.drawImage(L.img,-w/2,-h,w,h);ctx.restore();
+}
+function draw(){
+  sx.setTransform(1,0,0,1,0,0);sx.fillStyle='#1d1a17';sx.fillRect(0,0,stage.width,stage.height);
+  if(!bg)return;
+  sx.setTransform(view.k,0,0,view.k,view.ox,view.oy);sx.drawImage(bg,0,0);
+  if(!compare)for(const L of layers)drawLayer(sx,L,true);
+  if(sel&&!compare){const L=sel,w=L.img.width*L.s,h=L.img.height*L.s;sx.save();sx.translate(L.x,L.y);sx.rotate(L.r*Math.PI/180);
+    sx.strokeStyle='#ffcf8a';sx.lineWidth=2/view.k;sx.setLineDash([8/view.k,6/view.k]);sx.strokeRect(-w/2,-h,w,h);sx.restore();}
+  if(ruler&&(rulerMode||!sel)){sx.strokeStyle='#4fd1ff';sx.lineWidth=3/view.k;sx.setLineDash([]);sx.beginPath();sx.moveTo(...ruler.a);sx.lineTo(...ruler.b);sx.stroke();
+    for(const p of[ruler.a,ruler.b]){sx.beginPath();sx.arc(p[0],p[1],6/view.k,0,7);sx.fillStyle='#4fd1ff';sx.fill();}
+    if(ruler.cm){sx.font=`${16/view.k}px sans-serif`;sx.fillStyle='#4fd1ff';sx.fillText(ruler.cm+' cm',(ruler.a[0]+ruler.b[0])/2+8/view.k,(ruler.a[1]+ruler.b[1])/2-8/view.k);}}
+}
+function ui(){
+  $('empty').hidden=!!bg;
+  $('panel').hidden=!sel;$('panelHint').hidden=!!sel;
+  $('hintTxt').textContent=!bg?'先選客人家的照片':rulerMode?'在照片上沿著已知長度的東西拉一條線（例如門的寬度）':layers.length?'點家具可以調整；按「＋ 家具」再加一件':'按「＋ 家具」拍實品家具';
+  $('bRuler').classList.toggle('on',rulerMode);$('bCmp').classList.toggle('on',compare);
+  if(sel){const L=sel;const set=(id,v,t)=>{$(id).value=v;$('o'+id.slice(1)).textContent=t??v;};
+    set('sScale',Math.round(L.s/L.s0*100),Math.round(L.s/L.s0*100)+'%');set('sRot',L.r,L.r+'°');set('sBri',L.bri);set('sWarm',L.warm);set('sSat',L.sat);set('sSh',L.shadow);}
+  draw();
+}
+
+/* ---------- background ---------- */
+$('bBg').onclick=$('bBg2').onclick=()=>$('fBg').click();
+$('fBg').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;busy('讀取照片…');
+  try{bg=toCanvas(await loadFile(f),MAXBG);ruler=null;
+    // keep furniture at same relative place
+    for(const L of layers){L.x=Math.min(L.x,bg.width);L.y=Math.min(L.y,bg.height);}
+    fit();}catch(err){alert('照片讀不到，換一張試試');}busy(false);ui();};
+
+/* ---------- add furniture ---------- */
+let pendingProd=null;
+$('bAdd').onclick=()=>{if(!bg){alert('先選客人家的照片');return;}
+  const P=window.PRODUCTS||[];$('aProd').innerHTML=P.map((p,i)=>`<button data-i="${i}" style="margin-top:8px;width:100%"><img src="${esc(p.photo)}" alt=""><span><b>${esc(p.name)}</b><br><span class="mute">用商品照去背・寬 ${p.w} 公分</span></span></button>`).join('');
+  $('aProd').querySelectorAll('button').forEach(b=>b.onclick=async()=>{$('dAdd').close();const p=P[+b.dataset.i];busy('讀取商品照…');
+    try{const im=await loadUrl(p.photo);busy(false);openCut(toCanvas(im,MAXCUT),null,p);}catch(e){busy(false);alert('商品照讀不到');}});
+  $('dAdd').showModal();};
+$('aCancel').onclick=()=>$('dAdd').close();
+$('aCam').onclick=()=>{$('dAdd').close();pendingProd=null;$('fFur').click();};
+$('fFur').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;busy('讀取照片…');
+  try{const c=toCanvas(await loadFile(f),MAXCUT);busy(false);openCut(c,null,null);}catch(err){busy(false);alert('照片讀不到');}};
+
+/* ---------- busy ---------- */
+function busy(t){$('busy').hidden=!t;if(t)$('busyTxt').textContent=t;}
+const frame=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,30)));
+
+/* ---------- OpenCV loader ---------- */
+let cvReady=null;
+function loadCV(){if(cvReady)return cvReady;cvReady=new Promise((res,rej)=>{
+  const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.10.0-release.1/dist/opencv.js';s.async=true;
+  s.onload=()=>{const c=window.cv;if(!c){rej('no cv');return;}
+    // the emscripten module is itself "thenable": wrap it, or the Promise would keep unwrapping it forever
+    const done=m=>{window.cv=m;res({cv:m});};
+    if(c.Mat){done(c);return;} if(typeof c.then==='function'){c.then(m=>done(m));return;} c.onRuntimeInitialized=()=>done(c);};
+  s.onerror=()=>{cvReady=null;rej('load');};document.head.appendChild(s);});return cvReady;}
+
+/* ---------- cutout editor ---------- */
+const cutCv=$('cutCv'),cx=cutCv.getContext('2d');
+let C=null; // {full, work, k(work/full), rect, hints(Uint8 0=none 1=fg 2=bg), alpha(work Uint8), history, layer, prod, mode, view}
+function openCut(full,layer,prod){
+  const k=Math.min(1,640/Math.max(full.width,full.height));
+  const work=document.createElement('canvas');work.width=Math.round(full.width*k);work.height=Math.round(full.height*k);work.getContext('2d').drawImage(full,0,0,work.width,work.height);
+  C={full,work,k,rect:null,hints:new Uint8Array(work.width*work.height),alpha:null,history:[],layer,prod,mode:'box',showOrig:false};
+  setMode('box');$('cut').hidden=false;$('cOk').disabled=true;cutFit();loadCV().catch(()=>{});
+  $('cHint').textContent='用手指從家具的左上角拉到右下角，框住整件家具';
+}
+function setMode(m){C.mode=m;document.querySelectorAll('#cut [data-m]').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
+  $('cHint').textContent=m==='box'?'重新框住整件家具（會重新計算）':m==='fg'?'在被誤刪的家具部分塗綠色':'在多出來的背景（牆、地板）塗紅色';}
+document.querySelectorAll('#cut [data-m]').forEach(b=>b.onclick=()=>{if(b.dataset.m!=='box'&&!C.rect){alert('先框選家具');return;}setMode(b.dataset.m);});
+function cutFit(){const r=cutCv.getBoundingClientRect(),d=devicePixelRatio||1;cutCv.width=r.width*d;cutCv.height=r.height*d;
+  const W=C.work.width,H=C.work.height,k=Math.min(cutCv.width/W,cutCv.height/H)*.96;C.view={k,ox:(cutCv.width-W*k)/2,oy:(cutCv.height-H*k)/2};cutDraw();}
+addEventListener('resize',()=>{if(!$('cut').hidden)cutFit();});
+let checker=null;
+function cutDraw(){
+  const v=C.view,W=C.work.width,H=C.work.height;cx.setTransform(1,0,0,1,0,0);cx.fillStyle='#111';cx.fillRect(0,0,cutCv.width,cutCv.height);
+  cx.setTransform(v.k,0,0,v.k,v.ox,v.oy);
+  if(C.alpha&&!C.showOrig){
+    if(!checker){checker=document.createElement('canvas');checker.width=checker.height=16;const g=checker.getContext('2d');g.fillStyle='#ddd';g.fillRect(0,0,16,16);g.fillStyle='#aaa';g.fillRect(0,0,8,8);g.fillRect(8,8,8,8);}
+    cx.fillStyle=cx.createPattern(checker,'repeat');cx.fillRect(0,0,W,H);
+    // dim original then show cut
+    cx.globalAlpha=.18;cx.drawImage(C.work,0,0);cx.globalAlpha=1;cx.drawImage(C.preview,0,0);
+  }else cx.drawImage(C.work,0,0);
+  // hints overlay
+  if(C.hintCv)cx.drawImage(C.hintCv,0,0);
+  if(C.rect){cx.strokeStyle='#ffcf8a';cx.lineWidth=2/v.k;cx.setLineDash([6/v.k,5/v.k]);cx.strokeRect(...C.rect);cx.setLineDash([]);}
+  if(C.drag&&C.mode==='box'){const[a,b]=C.drag;cx.strokeStyle='#ffcf8a';cx.lineWidth=2/v.k;cx.strokeRect(Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.abs(b[0]-a[0]),Math.abs(b[1]-a[1]));}
+}
+const cutPt=e=>{const r=cutCv.getBoundingClientRect(),d=devicePixelRatio||1;return[((e.clientX-r.left)*d-C.view.ox)/C.view.k,((e.clientY-r.top)*d-C.view.oy)/C.view.k];};
+function paint(p,q){const W=C.work.width,H=C.work.height,rad=+$('cBrush').value/C.view.k*(devicePixelRatio||1)/2;
+  if(!C.hintCv){C.hintCv=document.createElement('canvas');C.hintCv.width=W;C.hintCv.height=H;}
+  const g=C.hintCv.getContext('2d');g.strokeStyle=C.mode==='fg'?'rgba(40,220,90,.55)':'rgba(255,60,60,.55)';g.lineCap='round';g.lineWidth=rad*2;
+  g.beginPath();g.moveTo(...p);g.lineTo(...q);g.stroke();
+  const val=C.mode==='fg'?1:2,steps=Math.max(1,Math.ceil(Math.hypot(q[0]-p[0],q[1]-p[1])/(rad/2)));
+  for(let s=0;s<=steps;s++){const x0=p[0]+(q[0]-p[0])*s/steps,y0=p[1]+(q[1]-p[1])*s/steps;
+    for(let y=Math.max(0,Math.floor(y0-rad));y<=Math.min(H-1,Math.ceil(y0+rad));y++)for(let x=Math.max(0,Math.floor(x0-rad));x<=Math.min(W-1,Math.ceil(x0+rad));x++)
+      if((x-x0)**2+(y-y0)**2<=rad*rad)C.hints[y*W+x]=val;}
+}
+function pushHist(){C.history.push({hints:C.hints.slice(),rect:C.rect&&C.rect.slice(),hint:C.hintCv?C.hintCv.getContext('2d').getImageData(0,0,C.hintCv.width,C.hintCv.height):null});if(C.history.length>15)C.history.shift();}
+cutCv.addEventListener('pointerdown',e=>{if(!C)return;cutCv.setPointerCapture(e.pointerId);const p=cutPt(e);C.showOrig=false;
+  if(C.mode==='box')C.drag=[p,p];else{pushHist();C.last=p;paint(p,p);}cutDraw();});
+cutCv.addEventListener('pointermove',e=>{if(!C)return;const p=cutPt(e);
+  if(C.drag){C.drag[1]=p;cutDraw();}else if(C.last){paint(C.last,p);C.last=p;cutDraw();}});
+cutCv.addEventListener('pointerup',async e=>{if(!C)return;
+  if(C.drag){const[a,b]=C.drag;C.drag=null;const W=C.work.width,H=C.work.height;
+    let x0=Math.max(1,Math.min(a[0],b[0])),y0=Math.max(1,Math.min(a[1],b[1])),x1=Math.min(W-2,Math.max(a[0],b[0])),y1=Math.min(H-2,Math.max(a[1],b[1]));
+    if(x1-x0<20||y1-y0<20){cutDraw();return;}pushHist();C.rect=[Math.round(x0),Math.round(y0),Math.round(x1-x0),Math.round(y1-y0)];
+    await runCut();setMode('bg');}
+  else if(C.last){C.last=null;await runCut();}});
+$('cUndo').onclick=async()=>{const h=C.history.pop();if(!h)return;C.hints=h.hints;C.rect=h.rect;if(h.hint&&C.hintCv)C.hintCv.getContext('2d').putImageData(h.hint,0,0);else if(C.hintCv)C.hintCv.getContext('2d').clearRect(0,0,C.hintCv.width,C.hintCv.height);
+  if(C.rect)await runCut();else{C.alpha=null;$('cOk').disabled=true;cutDraw();}};
+$('cBrush').oninput=e=>$('oBrush').textContent=e.target.value;$('oBrush').textContent=$('cBrush').value;
+$('cView').onclick=()=>{C.showOrig=!C.showOrig;$('cView').classList.toggle('on',C.showOrig);cutDraw();};
+$('cCancel').onclick=()=>{$('cut').hidden=true;C=null;};
+
+async function runCut(){
+  busy('自動去背中…（第一次需要下載工具，約 10 秒）');await frame();
+  let cv;try{cv=(await loadCV()).cv;}catch(e){busy(false);alert('去背工具下載失敗，請確認網路後再試');return;}
+  busy('自動去背中…');await frame();
+  const W=C.work.width,H=C.work.height;
+  const src=cv.imread(C.work);cv.cvtColor(src,src,cv.COLOR_RGBA2RGB);
+  const mask=new cv.Mat(H,W,cv.CV_8UC1,new cv.Scalar(0)),bgd=new cv.Mat(),fgd=new cv.Mat();
+  const [rx,ry,rw,rh]=C.rect,md=mask.data;
+  for(let y=ry;y<ry+rh;y++)for(let x=rx;x<rx+rw;x++)md[y*W+x]=3; // probable fg
+  let has=false;for(let i=0;i<md.length;i++){if(C.hints[i]===1){md[i]=1;has=true;}else if(C.hints[i]===2){md[i]=0;has=true;}}
+  try{cv.grabCut(src,mask,new cv.Rect(rx,ry,rw,rh),bgd,fgd,5,cv.GC_INIT_WITH_MASK);}catch(err){console.error(err);}
+  // binary
+  const bin=new cv.Mat(H,W,cv.CV_8UC1);const bd=bin.data,m2=mask.data;for(let i=0;i<bd.length;i++)bd[i]=(m2[i]===1||m2[i]===3)?255:0;
+  // morphological cleanup
+  const ker=cv.getStructuringElement(cv.MORPH_ELLIPSE,new cv.Size(3,3));cv.morphologyEx(bin,bin,cv.MORPH_OPEN,ker);cv.morphologyEx(bin,bin,cv.MORPH_CLOSE,ker);
+  // keep large components
+  const lab=new cv.Mat(),st=new cv.Mat(),ce=new cv.Mat();const n=cv.connectedComponentsWithStats(bin,lab,st,ce,8,cv.CV_32S);
+  let big=0;for(let i=1;i<n;i++)big=Math.max(big,st.intAt(i,cv.CC_STAT_AREA));
+  const keep=new Uint8Array(n);for(let i=1;i<n;i++)keep[i]=st.intAt(i,cv.CC_STAT_AREA)>=big*.04?1:0;
+  const ld=lab.data32S;for(let i=0;i<bd.length;i++){bd[i]=keep[ld[i]]?255:0;if(C.hints[i]===1)bd[i]=255;}
+  cv.GaussianBlur(bin,bin,new cv.Size(5,5),0);C.alpha=new Uint8Array(bin.data); // soft edge, no staircase when enlarged
+  [src,mask,bgd,fgd,bin,ker,lab,st,ce].forEach(m=>m.delete());
+  // preview
+  const pv=document.createElement('canvas');pv.width=W;pv.height=H;const g=pv.getContext('2d');g.drawImage(C.work,0,0);
+  const id=g.getImageData(0,0,W,H);for(let i=0;i<W*H;i++)id.data[i*4+3]=C.alpha[i];g.putImageData(id,0,0);C.preview=pv;
+  busy(false);$('cOk').disabled=false;cutDraw();
+}
+
+// build full-res cut: upscale alpha with smooth edge, crop to bbox
+function buildCut(){
+  const F=C.full,W=C.work.width,H=C.work.height;
+  const a=document.createElement('canvas');a.width=W;a.height=H;const ag=a.getContext('2d');const id=ag.createImageData(W,H);
+  for(let i=0;i<W*H;i++){id.data[i*4+3]=C.alpha[i];}ag.putImageData(id,0,0);
+  const out=document.createElement('canvas');out.width=F.width;out.height=F.height;const og=out.getContext('2d');
+  og.imageSmoothingEnabled=true;og.imageSmoothingQuality='high';og.drawImage(a,0,0,F.width,F.height);
+  // sharpen the upscaled alpha slightly (contrast around 0.5) to keep crisp but anti-aliased edges
+  const d=og.getImageData(0,0,F.width,F.height),px=d.data;let x0=F.width,y0=F.height,x1=0,y1=0;
+  const fd=F.getContext('2d').getImageData(0,0,F.width,F.height).data;
+  for(let y=0;y<F.height;y++)for(let x=0;x<F.width;x++){const i=(y*F.width+x)*4;let al=px[i+3];al=Math.max(0,Math.min(255,(al-128)*1.5+128));
+    px[i]=fd[i];px[i+1]=fd[i+1];px[i+2]=fd[i+2];px[i+3]=al;if(al>20){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}}
+  og.putImageData(d,0,0);if(x1<x0)return null;
+  const c=document.createElement('canvas');c.width=x1-x0+1;c.height=y1-y0+1;c.getContext('2d').drawImage(out,-x0,-y0);return c;
+}
+function makeShadow(L){
+  // blurred, flattened silhouette at the bottom + soft halo: rendered once at low resolution
+  const s=L.src,padX=.12,padY=.1,sw=Math.max(8,Math.round(s.width/6)),sh=Math.max(8,Math.round(s.height/6));
+  const c=document.createElement('canvas');c.width=Math.round(sw*(1+padX*2));c.height=Math.round(sh*(1+padY*2));const g=c.getContext('2d');
+  // silhouette
+  const sil=document.createElement('canvas');sil.width=sw;sil.height=sh;const sg=sil.getContext('2d');sg.drawImage(s,0,0,sw,sh);sg.globalCompositeOperation='source-in';sg.fillStyle='#000';sg.fillRect(0,0,sw,sh);
+  const ox=sw*padX,oy=sh*padY;
+  // contact shadow: bottom 25% of silhouette squashed
+  g.globalAlpha=.55;g.drawImage(sil,0,sh*.7,sw,sh*.3,ox-sw*.02,oy+sh*.86,sw*1.04,sh*.16);
+  g.globalAlpha=.25;g.drawImage(sil,ox,oy+sh*.05,sw,sh);
+  // blur by down/up scaling twice
+  for(const f of[.25,.35]){const t=document.createElement('canvas');t.width=Math.max(2,c.width*f);t.height=Math.max(2,c.height*f);const tg=t.getContext('2d');tg.drawImage(c,0,0,t.width,t.height);g.clearRect(0,0,c.width,c.height);g.globalAlpha=1;g.imageSmoothingQuality='high';g.drawImage(t,0,0,c.width,c.height);}
+  c.padX=padX;c.padY=padY;return c;
+}
+function applyColor(L){
+  const s=L.src,c=L.img&&L.img.width===s.width?L.img:document.createElement('canvas');c.width=s.width;c.height=s.height;const g=c.getContext('2d');
+  g.clearRect(0,0,c.width,c.height);g.drawImage(s,0,0);
+  if(L.bri||L.warm||L.sat){const d=g.getImageData(0,0,c.width,c.height),p=d.data,b=L.bri*1.6,w=L.warm,sat=1+L.sat/100;
+    for(let i=0;i<p.length;i+=4){if(!p[i+3])continue;let r=p[i]+b+w*.6,gg=p[i+1]+b+w*.1,bb=p[i+2]+b-w*.7;const l=.3*r+.59*gg+.11*bb;r=l+(r-l)*sat;gg=l+(gg-l)*sat;bb=l+(bb-l)*sat;p[i]=r;p[i+1]=gg;p[i+2]=bb;}
+    g.putImageData(d,0,0);}
+  L.img=c;
+}
+$('cOk').onclick=()=>{busy('整理邊緣…');setTimeout(()=>{
+  const cut=buildCut();busy(false);if(!cut){alert('沒有選到家具');return;}
+  let L=C.layer;
+  if(L){const oldH=L.src.height*L.s;L.src=cut;L.s=oldH/cut.height;}
+  else{const s=Math.min(bg.width*.5/cut.width,bg.height*.45/cut.height);
+    L={src:cut,x:bg.width/2,y:bg.height*.8,s,s0:s,r:0,flip:false,bri:0,warm:0,sat:0,shadow:55,prod:C.prod,wcm:C.prod?C.prod.w:null};layers.push(L);}
+  L.full=C.full;L.sh=makeShadow(L);applyColor(L);
+  $('cut').hidden=true;C=null;sel=L;
+  if(L.wcm&&ruler&&ruler.cm)sizeTo(L,L.wcm);
+  ui();},30);};
+
+/* ---------- stage gestures ---------- */
+const ptrs=new Map();let gest=null;
+function hit(p){for(let i=layers.length-1;i>=0;i--){const L=layers[i],a=-L.r*Math.PI/180,dx=p[0]-L.x,dy=p[1]-L.y;let u=dx*Math.cos(a)-dy*Math.sin(a),v=dx*Math.sin(a)+dy*Math.cos(a);
+  const w=L.img.width*L.s,h=L.img.height*L.s;if(L.flip)u=-u;const ix=(u+w/2)/L.s,iy=(v+h)/L.s;
+  if(ix>=0&&iy>=0&&ix<L.img.width&&iy<L.img.height){const al=L.img.getContext('2d').getImageData(ix|0,iy|0,1,1).data[3];if(al>30)return L;
+    // generous: accept inside bbox when small
+    if(w*view.k<120)return L;}}return null;}
+stage.addEventListener('pointerdown',e=>{if(!bg)return;stage.setPointerCapture(e.pointerId);const p=toImg(e.clientX,e.clientY);ptrs.set(e.pointerId,p);
+  if(rulerMode){ruler={a:p,b:p,cm:null};gest={ruler:1};draw();return;}
+  if(ptrs.size===1){const L=hit(p);if(L&&!compare){sel=L;gest={L,start:p,x:L.x,y:L.y};}else{sel=null;gest=null;}ui();}
+  else if(ptrs.size===2&&sel){const[a,b]=[...ptrs.values()];gest={L:sel,two:1,d:Math.hypot(b[0]-a[0],b[1]-a[1]),ang:Math.atan2(b[1]-a[1],b[0]-a[0]),s:sel.s,r:sel.r,mid:[(a[0]+b[0])/2,(a[1]+b[1])/2],x:sel.x,y:sel.y};}});
+stage.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;const p=toImg(e.clientX,e.clientY);ptrs.set(e.pointerId,p);if(!gest)return;
+  if(gest.ruler){ruler.b=p;draw();return;}
+  const L=gest.L;
+  if(gest.two&&ptrs.size>=2){const[a,b]=[...ptrs.values()];const d=Math.hypot(b[0]-a[0],b[1]-a[1]),ang=Math.atan2(b[1]-a[1],b[0]-a[0]),mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+    L.s=Math.max(L.s0*.05,gest.s*d/gest.d);L.r=Math.max(-30,Math.min(30,gest.r+(ang-gest.ang)*180/Math.PI));L.x=gest.x+mid[0]-gest.mid[0];L.y=gest.y+mid[1]-gest.mid[1];ui();}
+  else if(!gest.two){L.x=gest.x+p[0]-gest.start[0];L.y=gest.y+p[1]-gest.start[1];draw();}});
+const up=e=>{ptrs.delete(e.pointerId);
+  if(gest&&gest.ruler){gest=null;if(Math.hypot(ruler.b[0]-ruler.a[0],ruler.b[1]-ruler.a[1])<10){ruler=null;draw();return;}$('dRuler').showModal();return;}
+  if(ptrs.size===0)gest=null;else if(gest&&gest.two){const p=[...ptrs.values()][0];gest={L:gest.L,start:p,x:gest.L.x,y:gest.L.y};}};
+stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);
+stage.addEventListener('wheel',e=>{if(!sel)return;e.preventDefault();sel.s*=Math.exp(-e.deltaY*.0015);ui();},{passive:false});
+
+/* ---------- panel ---------- */
+const bind=(id,fn)=>$(id).addEventListener('input',e=>{if(!sel)return;fn(+e.target.value);ui();});
+bind('sScale',v=>sel.s=sel.s0*v/100);bind('sRot',v=>sel.r=v);bind('sSh',v=>sel.shadow=v);
+let colT=null;const col=(k)=>v=>{sel[k]=v;clearTimeout(colT);const L=sel;colT=setTimeout(()=>{applyColor(L);draw();},40);};
+bind('sBri',col('bri'));bind('sWarm',col('warm'));bind('sSat',col('sat'));
+$('pFlip').onclick=()=>{sel.flip=!sel.flip;ui();};
+$('pFront').onclick=()=>{layers=layers.filter(l=>l!==sel);layers.push(sel);ui();};
+$('pDel').onclick=()=>{layers=layers.filter(l=>l!==sel);sel=null;ui();};
+$('pRecut').onclick=()=>openCut(sel.full,sel,sel.prod);
+$('pSize').onclick=()=>{if(!ruler||!ruler.cm){alert('先按上方「📏 比例尺」，在客人照片上沿著已知長度的東西（例如門寬）拉一條線');return;}$('zW').value=sel.wcm||'';$('dSize').showModal();};
+$('zCancel').onclick=()=>$('dSize').close();
+$('zOk').onclick=()=>{const w=+$('zW').value;$('dSize').close();if(w>0){sel.wcm=w;sizeTo(sel,w);ui();}};
+function sizeTo(L,wcm){const pxPerCm=Math.hypot(ruler.b[0]-ruler.a[0],ruler.b[1]-ruler.a[1])/ruler.cm;L.s=wcm*pxPerCm/L.src.width;L.s0=L.s;}
+
+/* ---------- ruler ---------- */
+$('bRuler').onclick=()=>{if(!bg){alert('先選客人家的照片');return;}rulerMode=!rulerMode;sel=null;ui();};
+$('rCancel').onclick=()=>{$('dRuler').close();ruler=null;rulerMode=false;ui();};
+$('rOk').onclick=()=>{const v=+$('rLen').value;$('dRuler').close();if(v>0){ruler.cm=v;rulerMode=false;
+  const L=layers.length&&(sel||layers[layers.length-1]);if(L&&L.wcm){sizeTo(L,L.wcm);sel=L;}}ui();};
+
+/* ---------- compare ---------- */
+$('bCmp').onclick=()=>{compare=!compare;ui();};
+
+/* ---------- save / share ---------- */
+$('bSave').onclick=async()=>{if(!bg){alert('先選客人家的照片');return;}busy('產生照片…');await frame();
+  const c=document.createElement('canvas');c.width=bg.width;c.height=bg.height;const g=c.getContext('2d');g.drawImage(bg,0,0);for(const L of layers)drawLayer(g,L,true);
+  const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.92));busy(false);
+  const name='試擺_'+new Date().toISOString().slice(0,16).replace(/[-:T]/g,'')+'.jpg',file=new File([blob],name,{type:'image/jpeg'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:'家具試擺'});return;}catch(e){if(e.name==='AbortError')return;}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);};
+
+window.__draw=g=>{for(const L of layers)drawLayer(g,L,true)};window.__dbg={get layers(){return layers},get bg(){return bg},set bg(v){bg=v;fit();ui();},openCut,runCut,get C(){return C},buildCut,loadCV};
+fit();ui();
+})();
+</script>
+</body></html>
